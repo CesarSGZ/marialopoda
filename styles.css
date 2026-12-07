@@ -858,3 +858,48 @@ button.notita { background: linear-gradient(135deg, #FFF4F8, #FFE0EC); }
 .en-record { font-style: normal; font-size: 11.5px; padding: 1px 6px; border-radius: 99px; background: var(--amarillo); color: var(--berenjena); }
 .en-nota { margin: 4px 0 0; padding: 6px 9px; border-radius: 10px; background: var(--berenjena); font-size: 13.5px; }
 .en-nota small { color: var(--chicle); font-weight: 700; }
+
+/* ---------- Resumen al abrir ---------- */
+.tarjeta.resumen .bicho { width: 96px; height: 96px; }
+.res-titulo { font: 400 21px/1.25 'Bagel', sans-serif; margin: 4px 0 10px; }
+.res-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.res-dato { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px; min-height: 92px; padding: 10px 6px 8px; border-radius: 18px; background: rgba(42, 24, 48, .1); }
+.res-dato b { font: 400 20px/1.05 'Bagel', sans-serif; }
+.res-dato small { font-size: 11.5px; font-weight: 600; line-height: 1.2; opacity: .8; }
+.res-dato.aviso { background: rgba(229, 52, 75, .16); }
+.res-dato.aviso b { font-size: 30px; }
+.res-dato.bien { background: rgba(47, 201, 138, .22); }
+.res-dato.ojo { background: rgba(255, 122, 69, .18); }
+.res-emoji { font-size: 24px; line-height: 1; }
+.res-dato.aviso .res-emoji { position: absolute; top: 6px; right: 8px; font-size: 18px; }
+.res-puntos { display: flex; gap: 4px; margin-bottom: 2px; }
+.res-puntos i { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--berenjena); }
+.res-puntos i.ok { background: var(--berenjena); }
+.res-linea { width: 84px; height: 26px; color: var(--berenjena); }
+.res-barra { position: relative; width: 84%; height: 10px; margin: 6px 0 4px; border-radius: 5px; background: rgba(42, 24, 48, .15); }
+.res-barra i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--berenjena); }
+.res-barra em { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--chicle); }
+.res-reto { margin-top: 4px; padding: 10px 12px; border-radius: 16px; background: var(--berenjena); color: var(--tinta); text-align: left; }
+.res-reto small { display: block; font-size: 12px; font-weight: 700; color: var(--amarillo); text-transform: uppercase; letter-spacing: .03em; }
+.tarjeta .res-reto p { margin: 4px 0 0; font-weight: 500; font-size: 15px; }
+.res-reto b { color: var(--amarillo); }
+
+/* ---------- Lo que duran tus entrenos ---------- */
+.duraciones { padding: 12px; border-radius: 20px; background: var(--ciruela); }
+.dur-cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.dur-cifras div { padding: 8px 6px; border-radius: 12px; background: var(--berenjena); text-align: center; }
+.dur-cifras b { display: block; font: 400 18px/1.1 'Bagel', sans-serif; color: var(--amarillo); }
+.dur-cifras small { font-size: 11px; color: var(--tinta-2); }
+.dur-tipos { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.dur-tipos li { display: grid; grid-template-columns: 92px 1fr 58px; gap: 8px; align-items: center; font-size: 14px; font-weight: 700; }
+.dur-tipos li small { display: block; font-weight: 400; font-size: 11px; color: var(--tinta-2); }
+.dur-tipos li > b { text-align: right; font-size: 14px; }
+.dur-barra { position: relative; height: 14px; border-radius: 7px; background: var(--ciruela-2); }
+.dur-barra i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; }
+.dur-barra em { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--tinta); opacity: .6; }
+.dur-leyenda { margin: 6px 0 0; font-size: 11px; color: var(--tinta-2); }
+.dur-columnas { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin-top: 12px; }
+.dur-columnas div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+.dur-columnas b { font-size: 10px; font-weight: 700; color: var(--tinta-2); }
+.dur-columnas i { width: 100%; border-radius: 5px 5px 2px 2px; }
+.dur-columnas small { font-size: 10px; color: var(--tinta-2); margin-top: 2px; }

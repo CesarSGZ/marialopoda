@@ -248,6 +248,7 @@ function pintarUltimosEntrenos() {
   if (!caja) return;
   if (!fechas.length) { caja.innerHTML = '<p class="pie">Cuando entrenes, aquí verás tus últimos entrenos.</p>'; return; }
   const mejorAntes = (ej, fecha) => Math.max(0, ...estado.filas.filter((f) => f[F.EJ] === ej && f[F.FECHA] < fecha).map((f) => e1rmDe(+f[F.KG], +f[F.REPS])));
+  const duracion = new Map(duracionesEntrenos(estado.filas).map((x) => [x.fecha, x.min]));
   const sesion = (fecha) => {
     const filas = porFecha.get(fecha), ejs = [];
     for (const f of filas) { let e = ejs.find((x) => x.ej === f[F.EJ]); if (!e) ejs.push(e = { ej: f[F.EJ], musc: f[F.MUSC], series: [] }); e.series.push(f); }
@@ -270,7 +271,7 @@ function pintarUltimosEntrenos() {
     }).join('');
     const [a, m, d] = fecha.split('-'), dow = DIA_SEMANA[new Date(`${fecha}T12:00:00Z`).getUTCDay()];
     return `<details class="entreno"${fecha === fechas[0] ? ' open' : ''}><summary><span class="en-fecha"><b>${+d}</b>${MESES_CORTOS[+m - 1]}<small>${dow}</small></span>
-      <span class="en-cab"><b>${esc(dia || muscs.slice(0, 2).join(' y ') || 'Entreno')}</b><small>${ejs.length} ${ejs.length === 1 ? 'ejercicio' : 'ejercicios'}${kg ? ` · ${kg >= 1000 ? `${num(Math.round(kg / 100) / 10)} t` : `${miles(kg)} kg`}` : ''}${filas.some((f) => notaDe(f).trim()) ? ' · 📝' : ''}</small></span></summary>
+      <span class="en-cab"><b>${esc(dia || muscs.slice(0, 2).join(' y ') || 'Entreno')}</b><small>${ejs.length} ${ejs.length === 1 ? 'ejercicio' : 'ejercicios'}${kg ? ` · ${kg >= 1000 ? `${num(Math.round(kg / 100) / 10)} t` : `${miles(kg)} kg`}` : ''}${duracion.has(fecha) ? ` · ⏱️ ${textoMin(duracion.get(fecha))}` : ''}${filas.some((f) => notaDe(f).trim()) ? ' · 📝' : ''}</small></span></summary>
       <ul>${lineas}</ul></details>`;
   };
   caja.innerHTML = fechas.slice(0, cuantas).map(sesion).join('') + (fechas.length > 4 ? `<button type="button" class="ver-mas" data-accion="ver-entrenos">${estado.verEntrenos ? 'Ver menos' : 'Ver más entrenos'}</button>` : '');
@@ -1065,6 +1066,7 @@ function pintarConstancia() {
     ${pintarPiqueTabla()}
     <h2 class="gorda seccion">Mini entreno y caminadora</h2>
     <div id="evolucion"></div>
+    ${pintarDuraciones()}
     <h2 class="gorda seccion">Tus últimos entrenos</h2>
     <div id="entrenos"></div>
     <h2 class="gorda seccion">Tus notas</h2>
@@ -1479,6 +1481,7 @@ document.addEventListener('click', (ev) => {
     case 'ver-entrenos': estado.verEntrenos = !estado.verEntrenos; return pintarUltimosEntrenos();
     case 'terminar': return terminar();
     case 'cerrar': cerrarCapa(); return undefined;
+    case 'cerrar-resumen': cerrarCapa(); return pintar();
     case 'cerrar-fin': cerrarCapa(); estado.ejercicio = null; estado.saludo = null; return pintar();
     case 'guardar-edicion': return guardarEdicion();
     case 'borrar-serie': return borrarSerie();
@@ -1528,6 +1531,8 @@ async function arrancar() {
     if (estado.errorClave) { estado.codigo = null; guardar('codigo', null); return pintarBienvenida(); }
     if (ok) { guardarBorrador(); const activo = document.activeElement; if (!activo || !activo.matches('input, textarea')) pintar(); comprobarLogros(); traerPique(); traerSalud(); }
   } catch (e) { /* sin red: se usa lo guardado */ }
+  // El resumen del día, con lo último que haya (aunque no haya red).
+  setTimeout(() => { try { mostrarResumen(); } catch (e) { /* que un resumen nunca rompa la app */ } }, 700);
   return undefined;
 }
 
