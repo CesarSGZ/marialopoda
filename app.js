@@ -297,11 +297,16 @@ function pintarNotas() {
     : '<p class="pie">Cuando añadas una nota a una serie, la verás aquí con su fecha y su ejercicio.</p>';
 }
 
+// Si iOS duerme la app a mitad de una petición, puede no contestar nunca: pasado el límite se corta y se reintenta luego.
+async function pedirJson(url, opciones, limite = 40000) {
+  const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), limite);
+  try { return await (await fetch(url, { ...opciones, signal: corte.signal })).json(); } finally { clearTimeout(reloj); }
+}
+
 async function descargar() {
   const c = partesCodigo();
   if (!c) return false;
-  const r = await fetch(`${c.url}?k=${encodeURIComponent(c.k)}&t=${Date.now()}`, { redirect: 'follow' });
-  const d = await r.json();
+  const d = await pedirJson(`${c.url}?k=${encodeURIComponent(c.k)}&t=${Date.now()}`, { redirect: 'follow' });
   if (d.error === 'clave') { estado.errorClave = true; return false; }
   estado.errorClave = false;
   estado.rutina = d.rutina.map(renombrarRutina);
@@ -318,8 +323,7 @@ async function subirCola() {
   const enviando = estado.cola.slice();
   try {
     // text/plain evita la comprobación previa que Apps Script no sabe contestar.
-    const r = await fetch(c.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: c.k, ops: enviando }) });
-    const d = await r.json();
+    const d = await pedirJson(c.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: c.k, ops: enviando }) });
     if (d.ok) {
       estado.cola = estado.cola.slice(enviando.length);
       guardar('cola', estado.cola);
@@ -876,6 +880,8 @@ function cerrarCapa() {
   c.hidden = true; c.innerHTML = ''; estado.editando = null;
   const siguiente = estado.cartas.shift();
   if (siguiente) { c.innerHTML = siguiente; c.hidden = false; confeti(); }
+  // Si otra tarjeta tapó el resumen de hoy, sale al cerrarla.
+  else setTimeout(intentarResumen, 400);
 }
 
 // Si ya hay una tarjeta abierta, la nueva espera su turno.
@@ -1481,7 +1487,7 @@ document.addEventListener('click', (ev) => {
     case 'ver-entrenos': estado.verEntrenos = !estado.verEntrenos; return pintarUltimosEntrenos();
     case 'terminar': return terminar();
     case 'cerrar': cerrarCapa(); return undefined;
-    case 'cerrar-resumen': cerrarCapa(); return pintar();
+    case 'cerrar-resumen': resumenVisto(); cerrarCapa(); return pintar();
     case 'cerrar-fin': cerrarCapa(); estado.ejercicio = null; estado.saludo = null; return pintar();
     case 'guardar-edicion': return guardarEdicion();
     case 'borrar-serie': return borrarSerie();
@@ -1517,23 +1523,53 @@ document.addEventListener('visibilitychange', () => {
   pintarDescanso();
   if (estado.descanso) pedirPantalla();
   subirCola();
+  alVolver();
 });
+// iOS no cierra la app al salir: la duerme y la despierta tal cual, sin volver a arrancar.
+window.addEventListener('pageshow', (ev) => { if (ev.persisted) alVolver(); });
 window.addEventListener('online', subirCola);
 setInterval(() => { if (estado.descanso) pintarDescanso(); }, 500);
 setInterval(subirCola, 30000);
 
-async function arrancar() {
-  $('#menu').hidden = false;
-  pintar();
+// Un resumen nunca debe romper la app.
+function intentarResumen() { try { mostrarResumen(); } catch (e) { console.error('resumen', e); } }
+function ponerAlDiaResumen() { try { refrescarResumen(); } catch (e) { console.error('resumen', e); } }
+
+// Al volver a la app: si ya es otro día, empieza de cero como si la acabara de abrir.
+function alVolver() {
+  if (!estado.codigo || $('#menu').hidden) return;
+  const hoy = hoyIso();
+  if (estado.abiertaEl !== hoy && !entrenandoAhora()) {
+    estado.abiertaEl = hoy;
+    if ($('#capa').hidden || resumenEnPantalla()) {
+      if (resumenEnPantalla()) { $('#capa').hidden = true; $('#capa').innerHTML = ''; }
+      Object.assign(estado, { vista: 'hoy', dia: null, ejercicio: null, saludo: null, borrador: {} });
+      pintar();
+    }
+    refrescar();
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+  }
+  intentarResumen();
+}
+
+async function refrescar() {
   try {
     await subirCola();
     const ok = await descargar();
     if (estado.errorClave) { estado.codigo = null; guardar('codigo', null); return pintarBienvenida(); }
-    if (ok) { guardarBorrador(); const activo = document.activeElement; if (!activo || !activo.matches('input, textarea')) pintar(); comprobarLogros(); traerPique(); traerSalud(); }
+    if (ok) { guardarBorrador(); const activo = document.activeElement; if (!activo || !activo.matches('input, textarea')) pintar(); ponerAlDiaResumen(); comprobarLogros(); traerPique(); traerSalud().then(ponerAlDiaResumen); }
   } catch (e) { /* sin red: se usa lo guardado */ }
-  // El resumen del día, con lo último que haya (aunque no haya red).
-  setTimeout(() => { try { mostrarResumen(); } catch (e) { /* que un resumen nunca rompa la app */ } }, 700);
+  // La primera vez no había rutina guardada: ahora sí.
+  intentarResumen();
   return undefined;
+}
+
+async function arrancar() {
+  $('#menu').hidden = false;
+  estado.abiertaEl = hoyIso();
+  pintar();
+  intentarResumen();
+  return refrescar();
 }
 
 (async function inicio() {

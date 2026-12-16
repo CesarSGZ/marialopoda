@@ -903,3 +903,4 @@ button.notita { background: linear-gradient(135deg, #FFF4F8, #FFE0EC); }
 .dur-columnas b { font-size: 10px; font-weight: 700; color: var(--tinta-2); }
 .dur-columnas i { width: 100%; border-radius: 5px 5px 2px 2px; }
 .dur-columnas small { font-size: 10px; color: var(--tinta-2); margin-top: 2px; }
+.tarjeta.resumen.quieta, .tarjeta.resumen.quieta .bicho { animation: none; }

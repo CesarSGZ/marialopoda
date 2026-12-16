@@ -85,6 +85,11 @@ const FRASES_RESUMEN = {
     'Músculos descansados y listos. ¿Vamos, Lópoda?',
     'Tus pesas te guardan sitio. 🌻'
   ],
+  regreso: [
+    '¡Has vuelto al gimnasio después de {n} días! ¿Estabas de viaje con Cesarlópodo, malita o secuestrada por una manta? Qué alegría verte. 💛',
+    '{n} días de parón y ya estás otra vez a tope. Volver es lo más difícil, y ya lo has hecho. 🌻',
+    'Tras {n} días, las pesas han llorado de emoción al verte. Yo también, un poquito. 🥹'
+  ],
   completa: [
     '¡Semana completa! Eres una máquina, Lópoda. 🌻',
     'Todos los entrenos de la semana hechos. Me tienes enamorado (aún más). 💗',
@@ -129,15 +134,23 @@ function datosResumen(hoy, ultimaApertura) {
   const sin = ultimo ? diasHasta(ultimo, hoy) : null;
   const sinAbrir = ultimaApertura ? diasHasta(ultimaApertura, hoy) : 0;
   const semana = entrenosDeEstaSemana(), objetivo = objetivoSemanal();
+  // Si acaba de volver tras un parón largo, se celebra una vez.
+  const dias = [...new Set(fechas)].sort();
+  let vuelta = null, parada = 0;
+  for (let i = dias.length - 1; i > 0 && diasHasta(dias[i], hoy) <= 7; i--) {
+    const hueco = diasHasta(dias[i - 1], dias[i]);
+    if (hueco >= 10) { vuelta = dias[i]; parada = hueco; break; }
+  }
   let grupo;
-  if (sinAbrir >= 7) grupo = 'vuelve';
+  if (vuelta && sin < 4 && leer('regresoVisto', '') !== vuelta) grupo = 'regreso';
+  else if (sinAbrir >= 7) grupo = 'vuelve';
   else if (sin !== null && sin >= 10) grupo = 'mucho';
   else if (sin !== null && sin >= 4) grupo = 'algo';
   else if (semana >= objetivo) grupo = 'completa';
   else if (semana > 0) grupo = 'enMarcha';
   else if (sin !== null && sin >= 2) grupo = 'poco';
   else grupo = 'empezar';
-  return { ultimo, sin, sinAbrir, semana, objetivo, grupo };
+  return { ultimo, sin, sinAbrir, semana, objetivo, grupo, vuelta, parada };
 }
 
 // El reto de hoy: el día que le toca y un ejercicio con un número concreto que intentar.
@@ -201,24 +214,62 @@ function tarjetasResumen(d) {
   return out.slice(0, 3).join('');
 }
 
-function mostrarResumen() {
-  const hoy = hoyIso(), ultimaApertura = leer('ultimaApertura', null);
-  guardar('ultimaApertura', hoy);
-  if (leer('resumenDia', '') === hoy || !estado.rutina.length || !$('#capa').hidden) return;
-  // A mitad de un entreno no se interrumpe.
-  if (estado.filas.some((f) => f[F.FECHA] === hoy && f[F.ORIGEN] === 'app')) return;
-  guardar('resumenDia', hoy);
-  const d = datosResumen(hoy, ultimaApertura), reto = retoDeHoy(d);
-  const titulo = d.grupo === 'vuelve' && d.sin !== null && d.sin >= 10 ? `${fraseSinRepetir('vuelve')} ${fraseSinRepetir('mucho', d.sin)}` : fraseSinRepetir(d.grupo, d.sin);
-  const c = $('#capa');
-  c.innerHTML = `<div class="tarjeta resumen" role="dialog" aria-label="Tu resumen">
+// Cuándo abrió la app por última vez antes de hoy. Se guarda por día: recargar no borra la ausencia.
+function aperturaAnterior(hoy) {
+  const a = leer('apertura', null);
+  if (a && a.dia === hoy) return a.antes;
+  const antes = a ? a.dia : leer('ultimaApertura', null);
+  guardar('apertura', { dia: hoy, antes: antes === hoy ? null : antes });
+  return antes === hoy ? null : antes;
+}
+// Está entrenando si ha apuntado algo hoy o en las últimas 3 horas (por si pasa de medianoche).
+const entrenandoAhora = () => {
+  const hoy = hoyIso(), hace = Date.now() - 3 * 36e5;
+  return estado.filas.some((f) => f[F.ORIGEN] === 'app' && (f[F.FECHA] === hoy || (f[F.FECHA] >= desplazar(hoy, -1) && horaDeId(f[F.ID]) > hace)));
+};
+let resumenAbierto = null; // { dia, d, titulo, amor }: lo que enseña la tarjeta ahora mismo
+const resumenEnPantalla = () => !$('#capa').hidden && !!document.querySelector('#capa .resumen');
+
+function tituloResumen(d) {
+  return d.grupo === 'vuelve' && d.sin !== null && d.sin >= 10 ? `${fraseSinRepetir('vuelve')} ${fraseSinRepetir('mucho', d.sin)}`
+    : fraseSinRepetir(d.grupo, d.grupo === 'regreso' ? d.parada : d.sin);
+}
+function htmlResumen({ d, titulo, amor }, anima) {
+  const reto = retoDeHoy(d);
+  return `<div class="tarjeta resumen${anima ? '' : ' quieta'}" role="dialog" aria-label="Tu resumen">
     <div class="bicho${d.sin !== null && d.sin >= 10 ? '' : ' salta'}">${svgBicho}</div>
     <p class="res-titulo">${esc(titulo)}</p>
     <div class="res-datos">${tarjetasResumen(d)}</div>
     ${reto.cab ? `<div class="res-reto"><small>${esc(reto.cab)}</small>${reto.reto ? `<p>${reto.reto}</p>` : ''}</div>` : ''}
-    <p class="cesar">${esc(fraseSinRepetir('amor'))}</p>
+    <p class="cesar">${esc(amor)}</p>
     <button type="button" class="principal" data-accion="cerrar-resumen">${d.sin !== null && d.sin >= 4 ? '¡Vamos a volver!' : '¡Vamos!'}</button>
   </div>`;
+}
+// Sale en cuanto abre la app o vuelve a ella, con lo guardado en el móvil, sin esperar a la red.
+// Solo cuenta como visto cuando ella lo cierra: si la app se recarga o se duerme antes, vuelve a salir.
+function mostrarResumen() {
+  const hoy = hoyIso();
+  if (!estado.codigo || !estado.rutina.length) return;
+  const antes = aperturaAnterior(hoy);
+  if (leer('resumenVisto', '') === hoy || !$('#capa').hidden || entrenandoAhora()) return;
+  const d = datosResumen(hoy, antes);
+  resumenAbierto = { dia: hoy, d, titulo: tituloResumen(d), amor: fraseSinRepetir('amor') };
+  const c = $('#capa');
+  c.innerHTML = htmlResumen(resumenAbierto, true);
   c.hidden = false;
   vibrar([15, 40, 15]);
+}
+// Cuando llegan datos nuevos con la tarjeta abierta, se ponen al día las cifras sin cambiarle la frase.
+function refrescarResumen() {
+  if (!resumenAbierto || !resumenEnPantalla()) return;
+  const d = datosResumen(resumenAbierto.dia, aperturaAnterior(resumenAbierto.dia));
+  if (d.grupo !== resumenAbierto.d.grupo || d.sin !== resumenAbierto.d.sin) resumenAbierto.titulo = tituloResumen(d);
+  resumenAbierto.d = d;
+  $('#capa').innerHTML = htmlResumen(resumenAbierto, false);
+}
+function resumenVisto() {
+  if (!resumenAbierto) return;
+  guardar('resumenVisto', resumenAbierto.dia);
+  if (resumenAbierto.d.grupo === 'regreso') guardar('regresoVisto', resumenAbierto.d.vuelta);
+  resumenAbierto = null;
 }
