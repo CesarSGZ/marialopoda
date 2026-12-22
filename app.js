@@ -24,7 +24,11 @@ function renombrarFila(f) {
   if (!n) return f;
   const c = f.slice(); c[F.EJ] = n(f); return c;
 }
-const renombrarRutina = (r) => (NUEVO_NOMBRE[r.ejercicio] ? { ...r, ejercicio: NUEVO_NOMBRE[r.ejercicio](null) } : r);
+// El segundo día de pierna, el hip thrust es en máquina: ejercicio aparte, con su propio historial, récord y gráfica.
+// El de barra conserva todo lo apuntado, también lo de los días 4 antiguos. Los kg son solo para la primera vez.
+const HIP_MAQUINA = { ejercicio: 'Hip thrust en máquina', kg: 70 };
+const renombrarRutina = (r) => (+r.dia === 4 && r.ejercicio === 'Hip thrust' ? { ...r, ...HIP_MAQUINA }
+  : NUEVO_NOMBRE[r.ejercicio] ? { ...r, ejercicio: NUEVO_NOMBRE[r.ejercicio](null) } : r);
 
 const NOTA_SUELTA = 'Nota';
 // El mapa del cuerpo compara con el baremo de una mujer de este peso; no se le pide el suyo.
