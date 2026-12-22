@@ -2,7 +2,12 @@
 
 // ---------- Almacén local ----------
 const leer = (k, def) => { try { const v = localStorage.getItem('mlp.' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } };
-const guardar = (k, v) => { try { localStorage.setItem('mlp.' + k, JSON.stringify(v)); } catch (e) { /* sin espacio: seguimos en memoria */ } };
+const guardar = (k, v) => {
+  try { localStorage.setItem('mlp.' + k, JSON.stringify(v)); } catch (e) {
+    // Sin espacio: lo que falta por subir va antes que la copia del historial, que se vuelve a descargar.
+    if (k === 'cola') try { localStorage.removeItem('mlp.filas'); localStorage.setItem('mlp.cola', JSON.stringify(v)); } catch (e2) { /* seguimos en memoria */ }
+  }
+};
 
 // Columnas de una fila: como las pestaña Registro.
 const F = { FECHA: 0, DIA: 1, EJ: 2, MUSC: 3, SERIE: 4, REPS: 5, KG: 6, NOTA: 7, ORIGEN: 8, ID: 9 };
@@ -48,6 +53,7 @@ const estado = {
   rutina: leer('rutina', []).map(renombrarRutina),
   filas: leer('filas', []).map(renombrarFila),
   cola: leer('cola', []),
+  recientes: new Map(), // lo subido mientras llega una descarga, que quizá salió del Sheet antes y no lo trae
   vista: 'hoy',
   dia: null,
   ejercicio: null,
@@ -231,8 +237,8 @@ const partesCodigo = () => {
 function fusionar(servidor) {
   const pendientes = new Map();
   const borradas = new Set();
-  for (const op of estado.cola) {
-    if (op.tipo === 'borrar') borradas.add(op.id);
+  for (const op of [...estado.recientes.values(), ...estado.cola]) {
+    if (op.tipo === 'borrar') { borradas.add(op.id); pendientes.delete(op.id); }
     else pendientes.set(op.fila.id, renombrarFila(aFila(op.fila)));
   }
   const filas = servidor.map(renombrarFila).filter((f) => !borradas.has(f[F.ID]) && !pendientes.has(f[F.ID]));
@@ -304,12 +310,14 @@ function pintarNotas() {
 // Si iOS duerme la app a mitad de una petición, puede no contestar nunca: pasado el límite se corta y se reintenta luego.
 async function pedirJson(url, opciones, limite = 40000) {
   const corte = new AbortController(), reloj = setTimeout(() => corte.abort(), limite);
-  try { return await (await fetch(url, { ...opciones, signal: corte.signal })).json(); } finally { clearTimeout(reloj); }
+  // JSON.parse y no .json(): en Safari, .json() da otro tipo de error cuando la respuesta no es JSON.
+  try { return JSON.parse(await (await fetch(url, { ...opciones, signal: corte.signal })).text()); } finally { clearTimeout(reloj); }
 }
 
 async function descargar() {
   const c = partesCodigo();
   if (!c) return false;
+  estado.recientes = new Map();
   const d = await pedirJson(`${c.url}?k=${encodeURIComponent(c.k)}&t=${Date.now()}`, { redirect: 'follow' });
   if (d.error === 'clave') { estado.errorClave = true; return false; }
   estado.errorClave = false;
@@ -320,24 +328,52 @@ async function descargar() {
   return true;
 }
 
+const idDe = (op) => (op.tipo === 'borrar' ? op.id : op.fila.id);
+// El Sheet rechaza el envío entero si la misma serie va dos veces (apuntada y corregida antes de subirse),
+// y eso dejaba atascado todo lo posterior: de cada serie se manda solo su último cambio.
+const sinRepetir = (cola) => [...new Map(cola.map((op) => [idDe(op), op])).values()];
+
+// Envía un lote. Si el servidor lo rechaza, lo parte en dos hasta dar con el cambio que falla, para que no frene a los demás.
+async function enviarLote(c, ops, subidas, fallos) {
+  if (fallos.n >= 3) return;
+  let d;
+  try {
+    // text/plain evita la comprobación previa que Apps Script no sabe contestar.
+    d = await pedirJson(c.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: c.k, ops }) });
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e; // sin red; una página de error, en cambio, no es JSON
+  }
+  if (d && d.ok) { ops.forEach((op) => { subidas.add(idDe(op)); estado.recientes.set(idDe(op), op); }); return; }
+  if (d && d.error === 'clave') { estado.errorClave = true; fallos.n = Infinity; return; }
+  if (ops.length === 1) { fallos.n++; return; }
+  const m = ops.length >> 1;
+  await enviarLote(c, ops.slice(0, m), subidas, fallos);
+  await enviarLote(c, ops.slice(m), subidas, fallos);
+}
+
 async function subirCola() {
   const c = partesCodigo();
   if (!c || !estado.cola.length || estado.sincronizando) return;
   estado.sincronizando = true;
-  const enviando = estado.cola.slice();
+  const enviando = new Set(estado.cola), ops = sinRepetir(estado.cola), fallos = { n: 0 };
+  let subidoAlgo = false;
   try {
-    // text/plain evita la comprobación previa que Apps Script no sabe contestar.
-    const d = await pedirJson(c.url, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: c.k, ops: enviando }) });
-    if (d.ok) {
-      estado.cola = estado.cola.slice(enviando.length);
-      guardar('cola', estado.cola);
-    } else if (d.error === 'clave') {
-      estado.errorClave = true;
+    for (let i = 0; i < ops.length && fallos.n < 3; i += 50) {
+      const subidas = new Set();
+      try { await enviarLote(c, ops.slice(i, i + 50), subidas, fallos); } finally {
+        if (subidas.size) {
+          // Solo sale de la cola lo que se mandó: lo apuntado o borrado mientras tanto sigue esperando.
+          estado.cola = estado.cola.filter((op) => !(enviando.has(op) && subidas.has(idDe(op))));
+          guardar('cola', estado.cola);
+          subidoAlgo = true;
+          pintarPendiente();
+        }
+      }
     }
   } catch (e) { /* sin red: se reintenta luego */ }
   estado.sincronizando = false;
   pintarPendiente();
-  if (estado.cola.length && estado.cola.length !== enviando.length) subirCola();
+  if (subidoAlgo && estado.cola.some((op) => !enviando.has(op))) subirCola();
 }
 
 function encolar(op) {
@@ -1551,8 +1587,9 @@ function alVolver() {
       pintar();
     }
     refrescar();
-    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
   }
+  // Cada vez que vuelve se busca una versión nueva, salvo a mitad de un entreno: al llegar, la app se recarga.
+  if (!entrenandoAhora() && 'serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
   intentarResumen();
 }
 
