@@ -115,7 +115,7 @@ function ejerciciosDia(d) {
     if (nuevo) {
       const f = estado.filas.find((x) => x[F.EJ] === nuevo);
       copia.ejercicio = nuevo;
-      if (f) copia.musculo = f[F.MUSC];
+      copia.musculo = (f && f[F.MUSC]) || musculoDeCatalogo(nuevo) || copia.musculo;
     }
     return copia;
   });
@@ -204,6 +204,7 @@ function borradorDe(r) {
   const previa = hechas[hechas.length - 1];
   const modelo = previa || (ult && (ult.series.find((f) => f[F.SERIE] === serie) || ult.series[ult.series.length - 1]));
   const nuevo = { serie, kg: modelo ? +modelo[F.KG] : (r.kg || 0), reps: modelo && modelo[F.REPS] !== '' ? +modelo[F.REPS] : r.reps };
+  Object.assign(nuevo, numerosDeIdea(r, serie));
   if (r.medida) nuevo.seg = modelo ? segundosDe(modelo) : 0;
   estado.borrador[r.ejercicio] = nuevo;
   return nuevo;
@@ -466,6 +467,7 @@ function pintarHoy() {
           }).join('')}</span></button></li>`;
       }).join('')}
     </ul>
+    <button type="button" class="anadir" data-accion="anadir">＋ Añadir un ejercicio</button>
     ${r.circuito || r.final ? (hayAlgo ? '' : '<button class="saltar sin-circuito" type="button" data-accion="sin-circuito">Hoy mejor descanso</button>') : ''}
     ${pintarCaminadoraHoy()}
     ${hayAlgo ? '<button class="terminar" type="button" data-accion="terminar">Terminar entreno</button>' : ''}`;
@@ -518,7 +520,6 @@ function pintarFoco(r) {
   const { hechas, completo } = s;
   const b = borradorDe(r);
   const marca = mejorMarca(r.ejercicio);
-  const sub = hechas.length ? null : tocaSubir(r);
   const palabra = r.circuito ? 'Vuelta' : 'Serie';
   const mejorSeg = r.medida ? mejorTiempo(r.ejercicio, b.reps) : 0;
   const huecos = Math.max(r.series, Math.max(0, ...hechas.map((f) => f[F.SERIE])), completo ? 0 : s.activa);
@@ -537,6 +538,7 @@ function pintarFoco(r) {
     ${pintarCabCircuito(r, ejerciciosDia(estado.dia))}
     <div class="foco-cab">
       <h2 class="gorda">${esc(r.ejercicio)}</h2>
+      ${r.anadido && !hechas.length ? '<button type="button" class="cambiar" data-accion="quitar-anadido">Quitar</button>' : ''}
       ${r.circuito ? '' : '<button type="button" class="cambiar" data-accion="cambiar">Cambiar</button>'}
     </div>
     ${bannerTest(r)}
@@ -547,7 +549,7 @@ function pintarFoco(r) {
       ${sesionesPrevias(r.ejercicio, 3, terminadoHoy(r)).length > 2 ? `<button type="button" class="ver-mas" data-accion="ver-mas">${estado.verMas ? 'Ver menos' : 'Ver más'}</button>` : ''}
     </div>
     ${pintarDuelo(r, b.kg, b.reps)}
-    ${sub ? `<button type="button" class="subir" data-subir="${sub}">Las hiciste todas a ${r.reps} o más. ¿Pruebas con ${num(sub)} kg?</button>` : ''}
+    ${pintarIdea(r, hechas)}
     ${completo ? `<p class="ultima" style="color:var(--tinta);margin-top:12px">Ejercicio terminado. Si te queda una más, adelante.</p>` : ''}
     ${r.circuito ? '' : `<div class="barra" aria-hidden="true">
       <div class="lado izq">${discosL.map((c) => `<span class="disco ${c}"></span>`).join('')}</div>
@@ -624,37 +626,6 @@ function moverEjercicio(i, v) {
   pintarOrden();
 }
 
-// Primero los que se parecen por nombre (peso muerto con peso muerto) y luego los del mismo músculo.
-function alternativas(r) {
-  const enElDia = new Set(ejerciciosDia(estado.dia).map((x) => x.ejercicio));
-  const palabra = r.original.split(' ')[0].toLowerCase();
-  const vistos = new Map();
-  for (const f of estado.filas) {
-    if (f[F.MUSC] !== r.musculo || enElDia.has(f[F.EJ])) continue;
-    vistos.set(f[F.EJ], (vistos.get(f[F.EJ]) || 0) + 1);
-  }
-  return [...vistos.entries()].sort((a, b) => {
-    const pa = a[0].toLowerCase().startsWith(palabra) ? 1 : 0, pb = b[0].toLowerCase().startsWith(palabra) ? 1 : 0;
-    return pb - pa || b[1] - a[1];
-  }).slice(0, 8).map((p) => p[0]);
-}
-
-function pintarCambio() {
-  const r = ejerciciosDia(estado.dia).find((x) => x.ejercicio === estado.ejercicio);
-  $('#capa').innerHTML = `<div class="tarjeta sobria" role="dialog" aria-label="Cambiar ejercicio">
-    <h2 class="gorda">Cambiar por</h2>
-    <p>Solo para hoy. Lo que apuntes se guarda en el ejercicio que elijas.</p>
-    <div class="opciones">
-      ${r.ejercicio !== r.original ? `<button type="button" class="volver" data-cambiar="${esc(r.original)}">Volver a ${esc(r.original.toLowerCase())}</button>` : ''}
-      ${alternativas(r).map((n) => `<button type="button" data-cambiar="${esc(n)}">${esc(n)}</button>`).join('')}
-    </div>
-    <input class="nota" id="otro" placeholder="O escribe otro ejercicio" autocomplete="off">
-    <button type="button" class="principal" data-accion="cambiar-otro">Usar este</button>
-    <button type="button" class="secundario" data-accion="cerrar">Cancelar</button>
-  </div>`;
-  $('#capa').hidden = false;
-}
-
 function cambiarEjercicio(nuevo) {
   const n = nuevo.trim();
   if (!n) return;
@@ -684,6 +655,7 @@ function serieHecha() {
   const esRecord = SIN_LASTRE[r.ejercicio]
     ? (kg === marca.kg && reps > marca.reps && marca.reps > 0) || (kg > marca.kg && marca.kg > 0)
     : marca.kg > 0 && (kg > marca.kg || (kg === marca.kg && reps > marca.reps));
+  const ideaOk = ideaConseguida(r, b.serie, kg, reps);
   delete estado.serieElegida[r.ejercicio];
   const terminado = seriesDe(r).completo;
   const test = r.test && terminado ? resultadoTest(r) : '';
@@ -694,7 +666,7 @@ function serieHecha() {
   // En el circuito se encadenan las estaciones: el descanso llega al acabar la vuelta.
   const finVuelta = r.circuito && vueltaCompleta(lista, b.serie);
   pasarAlSiguiente(r);
-  if (!r.circuito || finVuelta) empezarDescanso();
+  if (!r.circuito || finVuelta) empezarDescanso(r.ejercicio);
   pedirPantalla();
   pintar();
   flotar(florDe(o.id), boton.left + boton.width / 2, boton.top);
@@ -707,6 +679,7 @@ function serieHecha() {
   const apuntadas = estado.filas.filter((f) => f[F.ORIGEN] === 'app').length;
   if (seg && mejorSeg && seg < mejorSeg) { decir(`¡Tu mejor tiempo en ${miles(reps)} m! ${aTiempo(seg)}`); lluvia(['🌻', '🌸', '✨'], 24); }
   else if (finVuelta) decir(azar(FRASES.circuito));
+  else if (ideaOk) { decir(azar(FRASES.idea)); lluvia(['🌟', '🌸', '✨'], 18); }
   else if (adelanta) decir(azar(FRASES.duelo));
   else if (apuntadas % 50 === 0) { decir(`¡Serie número ${apuntadas} en la app! Tienes un jardín enorme.`); lluvia(['🌻', '🌸', '🌼'], 30); }
   else if (terminado && Math.random() < 0.6) pasearSalchicha(azar(FRASES.salchicha));
@@ -775,7 +748,7 @@ function terminar() {
   const objetivo = objetivoSemanal();
   const ganados = duelosGanadosHoy(hoyIso());
   const logros = logrosDeHoy(hoy);
-  const vale = valeDeHoy();
+  const vale = valeDeHoy(), ideas = Object.values(ideasDeHoy()).filter((i) => i.ok).length;
   const c = $('#capa');
   c.innerHTML = `<div class="tarjeta" role="dialog" aria-label="Entreno terminado">
     <div class="bicho salta">${svgBicho}</div>
@@ -785,6 +758,7 @@ function terminar() {
     ${logros.minutos ? `<p>⏱️ ${logros.minutos} minutos de entreno.</p>` : ''}
     ${logros.records.length ? `<p class="logro">🏆 ${logros.records.length === 1 ? `Récord en ${esc(logros.records[0].toLowerCase())}` : `${logros.records.length} récords: ${esc(logros.records.slice(0, 3).join(', ').toLowerCase())}${logros.records.length > 3 ? '…' : ''}`}. ¡Más fuerte que nunca!</p>` : ''}
     ${logros.cambio !== null ? `<p class="logro">📈 Un ${num(Math.round(logros.cambio * 100))} % más de peso movido que la última vez que hiciste este día (${fechaCorta(logros.ultima)}). ¡Subiendo!</p>` : ''}
+    ${ideas ? `<p>🌟 ${ideas === 1 ? 'Una idea de hoy te ha salido' : `${ideas} ideas de hoy te han salido`}.</p>` : ''}
     ${metros ? `<p>🚣 ${miles(metros)} metros entre remo y esquí.</p>` : ''}
     ${minCamina ? `<p>🚶‍♀️ ${num(minCamina)} min de caminadora, ${textoKm(kmCamina)}.</p>` : ''}
     <button type="button" class="otra" data-accion="caminadora">🚶‍♀️ ${minCamina ? 'Añadir más caminadora' : '¿Has hecho caminadora?'}</button>
@@ -934,8 +908,8 @@ function mostrarCarta(html) {
 
 // ---------- Descanso ----------
 // Guarda la hora de fin, no una cuenta atrás: si iOS duerme la app, al volver sigue siendo correcta.
-function empezarDescanso() {
-  estado.descanso = { fin: Date.now() + estado.segundos * 1000, frase: azar(Math.random() < 0.3 ? FRASES.serie : FRASES.descanso), listo: azar(FRASES.listo), aviso: false };
+function empezarDescanso(ej) {
+  estado.descanso = { fin: Date.now() + pausaDe(ej) * 1000, frase: azar(Math.random() < 0.3 ? FRASES.serie : FRASES.descanso), listo: azar(FRASES.listo), aviso: false };
   pintarDescanso();
 }
 function pararDescanso() { estado.descanso = null; pintarDescanso(); }
@@ -1074,21 +1048,6 @@ function pintarCifras() {
     ${basicos.map((b) => `<div><small>${esc(b.ej)}</small><b class="gorda">${miles(b.mejor)}</b><span>1RM, desde ${miles(b.primero)} kg</span></div>`).join('')}
   </div>`;
 }
-// Los grupos que más esperan, de lo entrenado en el último medio año. Al tocar uno se abre su gráfica.
-function pintarSinEntrenar(orden) {
-  const ultima = new Map();
-  for (const f of estado.filas) {
-    const m = f[F.MUSC];
-    if (!m || m === 'Cardio' || f[F.EJ] === CAMINADORA || f[F.FECHA] > hoyIso()) continue;
-    if (!ultima.has(m) || f[F.FECHA] > ultima.get(m)) ultima.set(m, f[F.FECHA]);
-  }
-  const dias = (iso) => Math.round((new Date(`${hoyIso()}T12:00:00Z`) - new Date(`${iso}T12:00:00Z`)) / 864e5);
-  const lista = [...ultima].map(([m, iso]) => ({ m, dias: dias(iso) })).filter((x) => x.dias <= 182).sort((a, b) => b.dias - a.dias).slice(0, 6);
-  if (!lista.length) return '';
-  const cuando = (d) => (d === 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`);
-  return `<h2 class="gorda seccion">Lo que más tiempo llevas sin entrenar</h2>
-    <div class="sin-entrenar">${lista.map((x) => `<button type="button" class="${x.dias >= 14 ? 'mucho' : x.dias >= 7 ? 'algo' : ''}"${orden.includes(x.m) ? ` data-musculo="${esc(x.m)}" data-ir-grafica="1"` : ' disabled'}><b>${x.dias}</b><span>${esc(x.m)}<small>${cuando(x.dias)}</small></span></button>`).join('')}</div>`;
-}
 function pintarHace(lista) {
   if (!lista.length) return '';
   const i = (estado.haceVez || 0) % lista.length, h = lista[i];
@@ -1105,7 +1064,7 @@ function pintarConstancia() {
   const orden = resumenes().orden;
   m.innerHTML = `
     <div class="portada"><h1 class="gorda">Tu constancia</h1></div>
-    ${pintarSinEntrenar(orden)}
+    ${pintarMusculos(orden)}
     <h2 class="gorda seccion">Tus últimas 26 semanas</h2>
     <div class="semanas" id="semanas"></div>
     <p class="pie">Cuanto más claro, más días entrenaste esa semana.</p>
@@ -1482,7 +1441,10 @@ document.addEventListener('click', (ev) => {
   if (t.dataset.recuperar) return recuperarSerie(+t.dataset.recuperar);
   if (t.dataset.mover) return moverEjercicio(+t.dataset.mover, +t.dataset.v);
   if (t.dataset.cambiar) return cambiarEjercicio(t.dataset.cambiar);
-  if (t.dataset.subir) { estado.borrador[estado.ejercicio].kg = +t.dataset.subir; return pintar(); }
+  if (t.dataset.elegirMusculo) { estado.elegir.musculo = t.dataset.elegirMusculo; estado.elegir.texto = ''; $('#otro').value = ''; return pintarElegibles(); }
+  if (t.dataset.elegido) return elegido(t.dataset.elegido);
+  if (t.dataset.mimo) return regarMusculo(t.dataset.mimo, t.dataset.grupo);
+  if (t.dataset.mimoNo) { guardar('mimosNo', leer('mimosNo', []).concat(t.dataset.mimoNo)); return pintar(); }
   if (t.dataset.evolucion) { estado.evolucion = t.dataset.evolucion; return pintarEvolucionCircuito(); }
   if (t.dataset.caminata) return abrirCaminadora(t.dataset.caminata);
   if (t.dataset.test) return empezarTest(t.dataset.test);
@@ -1519,8 +1481,11 @@ document.addEventListener('click', (ev) => {
     case 'saltar': guardarBorrador(); return saltarSerie();
     case 'ordenar': guardarBorrador(); return pintarOrden();
     case 'cerrar-orden': cerrarCapa(); estado.ejercicio = null; return pintar();
-    case 'cambiar': guardarBorrador(); return pintarCambio();
-    case 'cambiar-otro': return cambiarEjercicio($('#otro').value);
+    case 'cambiar': guardarBorrador(); return abrirElegir('cambiar');
+    case 'anadir': guardarBorrador(); return abrirElegir('anadir');
+    case 'quitar-anadido': return quitarAnadido();
+    case 'idea-si': return aceptarIdea();
+    case 'idea-otra': guardarBorrador(); return otraIdea();
     case 'ver-mas': guardarBorrador(); estado.verMas = !estado.verMas; return pintar();
     case 'bosque-play': return reproducirBosque();
     case 'ver-notas': estado.todasNotas = !estado.todasNotas; return pintarNotas();
@@ -1543,6 +1508,7 @@ document.addEventListener('click', (ev) => {
 // Mover la barra del tiempo del bosque detiene la reproducción y lleva a esa semana.
 document.addEventListener('input', (ev) => {
   if (['cinc', 'cvel', 'cmin'].includes(ev.target.id)) return actualizarKmCaminadora();
+  if (ev.target.id === 'otro' && estado.elegir) { estado.elegir.texto = ev.target.value; return pintarElegibles(); }
   if (ev.target.id === 'plan-peso') return moverPlanPeso(ev.target.value);
   if (ev.target.id !== 'tiempo-bosque') return undefined;
   pararBosque();

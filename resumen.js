@@ -164,15 +164,12 @@ function retoDeHoy(d) {
     const kg = u ? Math.max(...u.series.map((f) => +f[F.KG])) : 0;
     return { cab, reto: kg ? `Para volver: ${esc(r.ejercicio.toLowerCase())} con unos ${num(kg >= 20 ? Math.round(kg * 0.9 / 2.5) * 2.5 : Math.round(kg * 0.9 * 2) / 2)} kg (un 10 % menos). En dos entrenos estás donde lo dejaste.` : 'Para volver, pesos cómodos: en dos entrenos estás donde lo dejaste.' };
   }
-  for (const r of lista) {
-    const sube = tocaSubir(r);
-    if (sube) return { cab, reto: `Reto: <b>${num(sube)} kg</b> en ${esc(r.ejercicio.toLowerCase())}. La última vez te salió todo: ¡toca subir! 💪` };
-  }
-  // Si no toca subir peso, una repe más que la última vez en el primero del día.
-  const r = lista[0], u = ultimaVez(r.ejercicio);
-  if (!u) return { cab, reto: '' };
-  const mejor = u.series.reduce((m, f) => (+f[F.KG] > +m[F.KG] || (+f[F.KG] === +m[F.KG] && +f[F.REPS] > +m[F.REPS]) ? f : m));
-  return { cab, reto: `Reto: <b>${num(+mejor[F.KG])} kg × ${+mejor[F.REPS] + 1}</b> en ${esc(r.ejercicio.toLowerCase())}, una repe más que la última vez.` };
+  // La misma idea que verá en el ejercicio: la primera que sea subir de peso, y si no hay, la del primer ejercicio del día.
+  const ideas = lista.map((r) => ({ r, i: ideaAceptada(r.ejercicio) || ideaPropuesta(r) })).filter((x) => x.i);
+  const x = ideas.find((y) => y.i.tipo === 'peso') || ideas[0];
+  if (!x) return { cab, reto: '' };
+  const en = esc(x.r.ejercicio.toLowerCase());
+  return { cab, reto: x.i.tipo === 'peso' ? `Idea: <b>${num(x.i.kg)} kg</b> en ${en}. La última vez te salió todo 💪` : `Idea para ${en}: <b>${esc(x.i.titulo.toLowerCase())}</b>. ${esc(x.i.texto)}.` };
 }
 
 // Una línea de peso del último mes, sin ejes: solo la forma, con el último punto marcado.

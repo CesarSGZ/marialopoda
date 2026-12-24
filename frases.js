@@ -190,6 +190,13 @@ const FRASES = {
     'Cada entreno cuenta, y ya llevas una barbaridad.',
     'Este es el camino, y lo recorres cada vez más arriba.'
   ],
+  idea: [
+    '🌟 ¡Te ha salido! Sabía que podías.',
+    '🌟 Idea cumplida. Qué lista y qué fuerte.',
+    '🌟 ¡Eso es! Cesarlópodo está aplaudiendo.',
+    '🌟 Pensado y hecho. Así, sin despeinarte.',
+    '🌟 ¡Toma! Una flor extra para ti.'
+  ],
   duelo: [
     '🥊 ¡Has adelantado a tu yo del pasado!',
     '🥊 Tu yo de hace meses te mira con la boca abierta.',

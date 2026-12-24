@@ -60,9 +60,6 @@ main {
 .foco { background: var(--ciruela); border-radius: 28px; padding: 18px 16px 16px; margin-bottom: 14px; }
 .foco h2 { font-size: 27px; }
 .foco .ultima { color: var(--tinta-2); font-size: 15px; margin-top: 6px; }
-.subir { display: block; width: 100%; text-align: left; margin-top: 12px; padding: 10px 12px; border-radius: 14px;
-  background: var(--amarillo); color: var(--berenjena); font-weight: 700; font-size: 15px; }
-
 .foco-cab { display: flex; gap: 10px; align-items: flex-start; }
 .foco-cab h2 { flex: 1; }
 .cambiar { flex: none; min-height: 36px; padding: 0 12px; border-radius: 99px; background: var(--ciruela-2); font-size: 14px; font-weight: 700; }
@@ -652,16 +649,6 @@ button.hace { display: block; width: 100%; text-align: left; font: inherit; font
 @keyframes brota { 0% { transform: scale(.75); box-shadow: 0 0 0 0 rgba(255, 125, 176, .7); } 55% { transform: scale(1.06); } 100% { transform: scale(1); box-shadow: 0 0 0 16px rgba(255, 125, 176, 0); } }
 .tarjeta p.logro { background: rgba(255, 197, 49, .18); border-radius: 14px; padding: 8px 12px; }
 /* Lo que más tiempo lleva sin entrenar */
-.sin-entrenar { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 10px; }
-.sin-entrenar button { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 12px; border-radius: 16px; background: var(--ciruela); text-align: left; }
-.sin-entrenar button:disabled { cursor: default; }
-.sin-entrenar b { font-family: 'Bagel', sans-serif; font-weight: 400; font-size: 24px; line-height: 1; min-width: 2ch; color: var(--tinta-2); }
-.sin-entrenar span { display: flex; flex-direction: column; font-weight: 700; font-size: 15px; line-height: 1.2; }
-.sin-entrenar small { font-weight: 500; font-size: 12.5px; color: var(--tinta-2); }
-.sin-entrenar .algo { box-shadow: inset 0 0 0 2px rgba(255, 197, 49, .55); }
-.sin-entrenar .algo b { color: var(--amarillo); }
-.sin-entrenar .mucho { background: rgba(255, 79, 142, .2); box-shadow: inset 0 0 0 2px var(--chicle-fuerte); }
-.sin-entrenar .mucho b { color: var(--chicle); }
 @media (prefers-reduced-motion: reduce) { .brota { animation: none; } }
 
 /* ---- Carlitos ---- */
@@ -904,3 +891,31 @@ button.notita { background: linear-gradient(135deg, #FFF4F8, #FFE0EC); }
 .dur-columnas i { width: 100%; border-radius: 5px 5px 2px 2px; }
 .dur-columnas small { font-size: 10px; color: var(--tinta-2); margin-top: 2px; }
 .tarjeta.resumen.quieta, .tarjeta.resumen.quieta .bicho { animation: none; }
+
+/* La idea de hoy, el selector de ejercicios y el jardín de los músculos */
+.idea { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; margin-top: 12px; padding: 12px; border-radius: 18px; background: var(--amarillo); color: var(--berenjena); }
+.idea-icono { font-size: 24px; line-height: 1; }
+.idea p { margin: 0; line-height: 1.25; }
+.idea b { display: block; font-size: 16px; }
+.idea small { display: block; font-size: 14px; font-weight: 500; }
+.idea-botones { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 6px; }
+.idea-botones button { flex: 1; min-height: 44px; border-radius: 14px; font-weight: 700; font-size: 15px; }
+.idea-si { background: var(--berenjena); color: var(--tinta); }
+.idea-otra { color: var(--berenjena); box-shadow: inset 0 0 0 2px rgba(43, 16, 51, .35); }
+.idea.va { background: var(--ciruela-2); color: var(--tinta); }
+.idea.va small { color: var(--tinta-2); }
+.anadir { display: block; width: 100%; min-height: 48px; margin-top: 8px; border-radius: 16px; font-weight: 700; color: var(--chicle); box-shadow: inset 0 0 0 2px var(--ciruela-2); }
+.elegir .chips { margin: 12px 0 0; }
+.elegir .chips button { background: var(--berenjena); min-height: 40px; }
+.elegir .chips button[aria-pressed="true"] { background: var(--chicle); }
+.elegir .opciones { max-height: 38dvh; overflow: auto; overscroll-behavior: contain; align-content: start; }
+.elegir .opciones .libre { box-shadow: inset 0 0 0 2px var(--chicle); background: none; }
+.musculos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.musculos button { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 10px 2px; border-radius: 18px; background: var(--ciruela); text-align: center; }
+.musculos button:disabled { cursor: default; }
+.musculos i { font-style: normal; font-size: 32px; line-height: 1.15; }
+.musculos b { font-size: 14px; line-height: 1.2; }
+.musculos small { font-size: 12px; line-height: 1.2; color: var(--tinta-2); }
+.musculos .fase0 i { opacity: .65; }
+.leyenda-jardin { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.mimo { margin-bottom: 10px; }
