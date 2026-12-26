@@ -431,6 +431,7 @@ function pintarHoy() {
       <p class="saludo">${esc(estado.saludo)}</p>
       <button class="bicho" type="button" aria-label="Saludar a Marialópoda" data-accion="bicho">${svgBicho}</button>
     </div>
+    ${pintarRewind()}
     ${pintarPique()}
     ${pintarNotita()}
     ${CARLITOS_VISIBLE && typeof Carlitos !== 'undefined' ? Carlitos.tira(estado.carlitos, 'maria') : ''}
