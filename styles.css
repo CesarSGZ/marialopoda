@@ -946,3 +946,43 @@ button.notita { background: linear-gradient(135deg, #FFF4F8, #FFE0EC); }
 .rewind-si, .rewind-no { min-height: 54px; padding: 0 22px; border-radius: 18px; font-weight: 700; background: var(--amarillo); color: var(--berenjena); }
 .rewind-no { background: rgba(27, 8, 33, .85); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .rewind-carga .bicho { animation: none; } }
+
+/* ---- Su rutina ---- */
+.ru-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ru-cab h1 { font-size: 32px; }
+.ru-cab .cambiar { min-height: 44px; padding: 0 20px; background: var(--chicle); color: var(--berenjena); font-size: 16px; }
+.ru-dias { margin-top: 14px; }
+.ru-dias .mas { background: none; box-shadow: inset 0 0 0 2px var(--ciruela-2); color: var(--chicle); }
+.ru-lista { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; }
+.ru-lista li { background: var(--ciruela); border-radius: 24px; padding: 12px 12px 10px; }
+.ru-nombre { display: flex; align-items: center; gap: 10px; font-size: 18px; line-height: 1.2; }
+.ru-nombre > span { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--amarillo); color: var(--berenjena); font: 400 16px 'Bagel', sans-serif; }
+.ru-nombre b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ru-nombre button { flex: none; width: 44px; height: 44px; font-size: 18px; border-radius: 14px; background: var(--ciruela-2); }
+.ru-pasos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.ru-paso { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; background: var(--berenjena); border-radius: 16px; text-align: center; font-size: 14px; color: var(--tinta-2); }
+.ru-paso b { font: 400 20px 'Bagel', sans-serif; color: var(--tinta); }
+.ru-paso button { height: 46px; font-size: 22px; font-weight: 700; color: var(--chicle); }
+.ru-botones { display: grid; grid-template-columns: 1fr 44px 44px 44px; gap: 6px; margin-top: 8px; }
+.ru-botones button, .ru-dia button { min-height: 44px; border-radius: 14px; background: var(--ciruela-2); font-weight: 700; font-size: 15px; }
+.ru-lista button:disabled, .ru-dia button:disabled { opacity: .3; }
+.ru-descanso { margin-top: 16px; padding: 22px 16px; border-radius: 24px; background: var(--ciruela); text-align: center; line-height: 1.5; }
+.ru-dia { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 6px; margin-top: 18px; }
+.ru-antes { margin-top: 18px; color: var(--tinta-2); font-size: 15px; }
+.ru-antes summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.ru-antes button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 6px; padding: 0 14px; border-radius: 14px; background: var(--ciruela); font-weight: 600; text-align: left; }
+.ru-antes small { color: var(--tinta-2); font-weight: 400; }
+.a-rutina { box-shadow: none; background: var(--ciruela); }
+.cuando { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 10px; padding: 4px; border-radius: 16px; background: var(--berenjena); }
+.cuando button { min-height: 44px; border-radius: 13px; font-weight: 700; color: var(--tinta-2); }
+.cuando button[aria-pressed="true"] { background: var(--chicle); color: var(--berenjena); }
+.ficha select.nota, .ficha input.nota, #ru-nombre { min-height: 48px; font-size: 17px; margin-top: 5px; }
+.ficha .pie { margin-top: 5px; }
+.fi-junta { padding: 12px; border-radius: 14px; background: var(--berenjena); }
+.tarjeta.cartel p { line-height: 1.4; }
+.tarjeta.cartel p + p { font-weight: 500; }
+.ficha select.nota { -webkit-appearance: none; appearance: none; font-family: inherit; color: var(--tinta); padding-right: 36px; background: var(--berenjena) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23FF7DB0' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 14px center / 13px; }
+#deshacer { position: fixed; z-index: 8; left: 50%; transform: translateX(-50%); bottom: calc(var(--menu-alto) + var(--abajo) + 8px); width: min(100% - 24px, 496px); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 18px; background: var(--tinta); color: var(--berenjena); font-size: 15px; font-weight: 600; line-height: 1.2; }
+#deshacer[hidden] { display: none; }
+#deshacer span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#deshacer button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 13px; background: var(--berenjena); color: var(--tinta); font-weight: 700; }

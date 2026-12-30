@@ -25,9 +25,9 @@ const NUEVO_NOMBRE = {
     : +f[F.DIA] === 4 ? 'Tríceps unilateral en polea baja' : 'Extensión de tríceps con mancuerna a dos manos')
 };
 function renombrarFila(f) {
-  const n = NUEVO_NOMBRE[f[F.EJ]];
-  if (!n) return f;
-  const c = f.slice(); c[F.EJ] = n(f); return c;
+  const n = NUEVO_NOMBRE[f[F.EJ]], ej = nombreActual(n ? n(f) : f[F.EJ]);
+  if (ej === f[F.EJ]) return f;
+  const c = f.slice(); c[F.EJ] = ej; return c;
 }
 // El segundo día de pierna, el hip thrust es en máquina: ejercicio aparte, con su propio historial, récord y gráfica.
 // El de barra conserva todo lo apuntado, también lo de los días 4 antiguos. Los kg son solo para la primera vez.
@@ -42,6 +42,11 @@ const PESO_REFERENCIA = 60;
 const CARLITOS_VISIBLE = false;
 if (!CARLITOS_VISIBLE) for (const k of Object.keys(FRASES)) { const sin = FRASES[k].filter((f) => !/Carlitos/.test(f)); if (sin.length) FRASES[k] = sin; }
 
+// Su rutina guardada en el móvil, antes que nada: de ella salen los nombres.
+VERSIONES = leer('versiones', []);
+PROPIA = VERSIONES.length ? VERSIONES[VERSIONES.length - 1].p : null;
+RUTINA_HOJA = leer('rutinaHoja', null) || leer('rutina', []).map(renombrarRutina);
+
 const estado = {
   sueltas: leer('sueltas', []),
   todasNotas: false,
@@ -50,7 +55,7 @@ const estado = {
   floresVistas: Infinity,
   toquesBicho: 0,
   codigo: leer('codigo', null),
-  rutina: leer('rutina', []).map(renombrarRutina),
+  rutina: rutinaVigente(),
   filas: leer('filas', []).map(renombrarFila),
   cola: leer('cola', []),
   recientes: new Map(), // lo subido mientras llega una descarga, que quizá salió del Sheet antes y no lo trae
@@ -91,8 +96,8 @@ const fechaCorta = (iso) => { const [a, m, d] = iso.split('-'); return `${+d} ${
 // ---------- Cálculos ----------
 const diasRutina = () => {
   const m = new Map();
-  estado.rutina.forEach((r) => { if (!m.has(r.dia)) m.set(r.dia, r.nombre); });
-  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([dia, nombre]) => ({ dia, nombre }));
+  estado.rutina.forEach((r) => { if (!m.has(r.dia)) m.set(r.dia, { dia: r.dia, nombre: r.nombre, pos: r.pos === undefined ? r.dia : r.pos }); });
+  return [...m.values()].sort((a, b) => a.pos - b.pos);
 };
 const filasDe = (ej) => estado.filas.filter((f) => f[F.EJ] === ej);
 const filasHoy = (d, ej) => estado.filas.filter((f) => f[F.FECHA] === hoyIso() && f[F.DIA] === d && f[F.EJ] === ej).sort((a, b) => a[F.SERIE] - b[F.SERIE]);
@@ -123,7 +128,7 @@ function ejerciciosDia(d) {
   const nombre = (lista[0] || estado.rutina.find((r) => r.dia === d) || {}).nombre || '';
   for (const x of plan.extras[d] || []) if (!lista.some((y) => y.ejercicio === x.ejercicio)) lista.push({ dia: d, nombre, orden: 99, ...x, original: x.ejercicio });
   const orden = plan.orden[d];
-  if (orden) lista.sort((a, b) => orden.indexOf(a.original) - orden.indexOf(b.original));
+  if (orden) { const pos = (x) => { const i = orden.indexOf(x.original); return i < 0 ? 999 : i; }; lista.sort((a, b) => pos(a) - pos(b)); }
   return lista;
 }
 
@@ -240,12 +245,17 @@ function fusionar(servidor) {
   const borradas = new Set();
   for (const op of [...estado.recientes.values(), ...estado.cola]) {
     if (op.tipo === 'borrar') { borradas.add(op.id); pendientes.delete(op.id); }
-    else pendientes.set(op.fila.id, renombrarFila(aFila(op.fila)));
+    else pendientes.set(op.fila.id, aFila(op.fila));
   }
-  const filas = servidor.map(renombrarFila).filter((f) => !borradas.has(f[F.ID]) && !pendientes.has(f[F.ID]));
+  const vivas = servidor.filter((f) => !borradas.has(f[F.ID]) && !pendientes.has(f[F.ID]));
+  // Su rutina y los carteles viajan como filas, pero no son series ni notas. La rutina va primero: trae los nombres.
+  const especiales = vivas.concat([...pendientes.values()]), esEspecial = (f) => ES_RUTINA(f) || ES_AVISO(f);
+  recibirVersiones(especiales.filter(ES_RUTINA));
+  recibirAvisos(especiales.filter(ES_AVISO));
+  const filas = vivas.filter((f) => !esEspecial(f)).map(renombrarFila);
   // Las notas sueltas de los Excel antiguos no son series: solo salen en la lista de notas.
   estado.sueltas = filas.filter((f) => f[F.EJ] === NOTA_SUELTA);
-  estado.filas = filas.filter((f) => f[F.EJ] !== NOTA_SUELTA).concat([...pendientes.values()]);
+  estado.filas = filas.filter((f) => f[F.EJ] !== NOTA_SUELTA).concat([...pendientes.values()].filter((f) => !esEspecial(f)).map(renombrarFila));
   guardar('sueltas', estado.sueltas);
 }
 
@@ -263,7 +273,7 @@ function pintarUltimosEntrenos() {
   const sesion = (fecha) => {
     const filas = porFecha.get(fecha), ejs = [];
     for (const f of filas) { let e = ejs.find((x) => x.ej === f[F.EJ]); if (!e) ejs.push(e = { ej: f[F.EJ], musc: f[F.MUSC], series: [] }); e.series.push(f); }
-    const nombreRutina = filas[0][F.ORIGEN] === 'app' ? (estado.rutina.find((r) => r.dia === +filas[0][F.DIA]) || {}).nombre : '';
+    const nombreRutina = filas[0][F.ORIGEN] === 'app' ? nombreDia(+filas[0][F.DIA], fecha) : '';
     const dia = nombreRutina === 'Descanso' ? 'Mini entreno' : nombreRutina;
     const muscs = [...new Set(ejs.map((e) => e.musc).filter((m) => m && m !== 'Cardio'))];
     const kg = filas.reduce((t, f) => t + kilosMovidos(f), 0);
@@ -322,8 +332,11 @@ async function descargar() {
   const d = await pedirJson(`${c.url}?k=${encodeURIComponent(c.k)}&t=${Date.now()}`, { redirect: 'follow' });
   if (d.error === 'clave') { estado.errorClave = true; return false; }
   estado.errorClave = false;
-  estado.rutina = d.rutina.map(renombrarRutina);
+  RUTINA_HOJA = d.rutina.map(renombrarRutina);
+  guardar('rutinaHoja', RUTINA_HOJA);
   fusionar(d.filas);
+  estado.rutina = rutinaVigente();
+  aplicarReglas();
   guardar('rutina', estado.rutina);
   guardar('filas', estado.filas);
   return true;
@@ -390,7 +403,8 @@ const nuevoId = () => 'a' + Date.now().toString(36) + Math.random().toString(36)
 
 function pintarPendiente() {
   let e = $('.pendiente');
-  const n = estado.cola.length;
+  // Un cambio de la rutina recién hecho sube solo en un segundo: sin cobertura sí se avisa.
+  const n = estado.cola.filter((op) => !navigator.onLine || !/^rutina-/.test(idDe(op))).length;
   if (!n) { if (e) e.remove(); return; }
   if (!e) { e = document.createElement('div'); e.className = 'pendiente'; document.body.appendChild(e); }
   e.textContent = n === 1 ? '1 cambio por subir' : `${n} cambios por subir`;
@@ -435,9 +449,9 @@ function pintarHoy() {
     ${pintarPique()}
     ${pintarNotita()}
     ${CARLITOS_VISIBLE && typeof Carlitos !== 'undefined' ? Carlitos.tira(estado.carlitos, 'maria') : ''}
-    <h1 class="gorda titulo-dia">Día ${estado.dia}, ${lista.length && lista[0].nombre === 'Mini entreno' ? 'mini entreno' : esc(dia.nombre.toLowerCase())}</h1>
+    <h1 class="gorda titulo-dia">Día ${posDia(estado.dia)}, ${lista.length && lista[0].nombre === 'Mini entreno' ? 'mini entreno' : esc(dia.nombre.toLowerCase())}</h1>
     <div class="dias" role="group" aria-label="Elegir día">
-      ${dias.map((d) => `<button type="button" data-dia="${d.dia}" aria-pressed="${d.dia === estado.dia}"><b>${d.dia}</b>${esc(d.nombre)}</button>`).join('')}
+      ${dias.map((d) => `<button type="button" data-dia="${d.dia}" aria-pressed="${d.dia === estado.dia}"><b>${posDia(d.dia)}</b>${esc(d.nombre)}</button>`).join('')}
     </div>`;
   if (!lista.length) {
     if (!estado.fraseReposo) estado.fraseReposo = azar(FRASES.reposo);
@@ -445,7 +459,8 @@ function pintarHoy() {
       <p>¿Te apetece moverte un poco? Tienes un mini entreno tranquilo: pelota, remo, sentadilla y esquí en circuito, 3 vueltas, y abdominales para acabar.</p>
       <button type="button" class="hecha" data-accion="circuito">Hacer el mini entreno</button>
       <p>Si prefieres pesas, elige otro día arriba.</p></section>
-      ${pintarCaminadoraHoy()}`;
+      ${pintarCaminadoraHoy()}
+      <button type="button" class="anadir a-rutina" data-rut="abrir">✏️ Cambiar mi rutina</button>`;
     return;
   }
   const pendiente = lista.find((r) => !seriesDe(r).completo);
@@ -469,6 +484,7 @@ function pintarHoy() {
       }).join('')}
     </ul>
     <button type="button" class="anadir" data-accion="anadir">＋ Añadir un ejercicio</button>
+    <button type="button" class="anadir a-rutina" data-rut="abrir">✏️ Cambiar mi rutina</button>
     ${r.circuito || r.final ? (hayAlgo ? '' : '<button class="saltar sin-circuito" type="button" data-accion="sin-circuito">Hoy mejor descanso</button>') : ''}
     ${pintarCaminadoraHoy()}
     ${hayAlgo ? '<button class="terminar" type="button" data-accion="terminar">Terminar entreno</button>' : ''}`;
@@ -635,6 +651,7 @@ function cambiarEjercicio(nuevo) {
   if (n === r.original) delete plan.cambios[clave]; else plan.cambios[clave] = n;
   guardarPlan();
   estado.ejercicio = n;
+  aplicarReglas();
   cerrarCapa();
   pintar();
 }
@@ -651,7 +668,9 @@ function serieHecha() {
   const mejorSeg = r.medida ? mejorTiempo(r.ejercicio, reps, hoyIso()) : 0;
   const marca = mejorMarca(r.ejercicio);
   const o = { id: nuevoId(), fecha: hoyIso(), dia: estado.dia, ejercicio: r.ejercicio, musculo: r.musculo, serie: b.serie, reps, kg, nota: componerNota(seg, '') };
+  const estrena = !estado.filas.some((f) => f[F.EJ] === r.ejercicio);
   estado.filas.push(aFila(o));
+  if (estrena) aplicarReglas();
   encolar({ tipo: 'guardar', fila: o });
   const esRecord = SIN_LASTRE[r.ejercicio]
     ? (kg === marca.kg && reps > marca.reps && marca.reps > 0) || (kg > marca.kg && marca.kg > 0)
@@ -710,7 +729,7 @@ function celebrar(ej, kg, reps, porPeso) {
 // Un lado cada vez (una pierna, un brazo, una mancuerna): se apunta el peso de un lado y se mueve dos veces.
 // La misma regla que sidesOf() en el servidor del pique.
 const POR_LADO = /unilateral|individual|una pierna|un brazo|mancuerna|dumbbell|b[uú]lgara|step ?up|patada|femoral de pie|elevaciones laterales|zancada|^remo medio · tg\b/i, NO_POR_LADO = /peso muerto con mancuerna|dumbbell extension(?!.*unilateral)|goma/i;
-const ladosDe = (ej) => (POR_LADO.test(String(ej)) && !NO_POR_LADO.test(String(ej)) ? 2 : 1);
+const ladosDe = (nombre) => { const ej = raizDe(String(nombre)); return POR_LADO.test(ej) && !NO_POR_LADO.test(ej) ? 2 : 1; };
 const kilosMovidos = (f) => (+f[F.KG] || 0) * (+f[F.REPS] || 0) * ladosDe(f[F.EJ]);
 const volumenDe = (filas) => filas.reduce((s, f) => s + kilosMovidos(f), 0);
 const horaDeId = (id) => (/^a[0-9a-z]{6,}$/.test(String(id)) ? parseInt(String(id).slice(1, -5), 36) : null);
@@ -993,7 +1012,7 @@ function historialSemanal(ej) {
 }
 
 function resumenes() {
-  const orden = ['Glúteos', 'Piernas', 'Femoral', 'Espalda', 'Hombros', 'Brazos', 'Pecho'];
+  const orden = ['Glúteos', 'Piernas', 'Femoral', 'Espalda', 'Hombros', 'Brazos', 'Pecho', 'Abdomen'];
   const porEj = new Map();
   for (const f of estado.filas) {
     let e = porEj.get(f[F.EJ]);
@@ -1040,7 +1059,7 @@ function pintarCifras() {
   if (!todas.length) return '';
   const desde = todas.reduce((m, f) => (f[F.FECHA] < m ? f[F.FECHA] : m), hoyIso());
   const enApp = todas.filter((f) => f[F.ORIGEN] === 'app').length;
-  const basicos = ['Hip thrust', 'Sentadilla', 'Jalón al pecho'].map((ej) => {
+  const basicos = ['Hip thrust', 'Sentadilla', 'Jalón al pecho'].map(nombreActual).map((ej) => {
     const h = valoresPorFecha(ej, (f) => e1rmDe(+f[F.KG], +f[F.REPS])).filter((p) => p[1] > 0).sort((a, b) => (a[0] < b[0] ? -1 : 1));
     return h.length ? { ej, primero: h[0][1], mejor: Math.max(...h.map((p) => p[1])) } : null;
   }).filter(Boolean);
@@ -1164,7 +1183,7 @@ const MEDIDAS = {
 // Los aislados suben sobre todo a base de repes; los básicos, de peso.
 const AISLADO = /Abductor|Aductor|Patada|Elevaciones|Face pull|Gemelos|Hiperextensiones|Hombro frontal|Bíceps|Tríceps|Remo al mentón|Extensión de cuádriceps|Curl femoral|Abdominales/;
 const medidasDe = (ej) => (SIN_LASTRE[ej] ? ['repes'] : ['rm', 'volumen', 'medio']);
-const medidaPorDefecto = (ej) => (SIN_LASTRE[ej] ? 'repes' : AISLADO.test(ej) ? 'volumen' : 'rm');
+const medidaPorDefecto = (ej) => (SIN_LASTRE[ej] ? 'repes' : AISLADO.test(raizDe(ej)) ? 'volumen' : 'rm');
 const medidaDe = (ej) => { const m = (estado.medidas || {})[ej]; return medidasDe(ej).includes(m) ? m : medidaPorDefecto(ej); };
 const rmSerie = (kg, reps) => (kg > 0 && reps >= 1 && reps <= 20 ? (reps === 1 ? kg : kg * (1 + reps / 30)) : 0);
 const media = (a) => a.reduce((s, v) => s + v, 0) / a.length;
@@ -1366,11 +1385,12 @@ async function emparejar() {
 // ---------- Pintado y eventos ----------
 function pintar() {
   document.querySelectorAll('#menu button').forEach((b) => {
-    if (b.dataset.ver === estado.vista) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    if (b.dataset.ver === (estado.vista === 'rutina' ? 'hoy' : estado.vista)) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   pararBosque(); pararVida(); pararOruga();
   svgBicho = vestirBicho(svgBase, nivelDe(datosMundo(estado.filas).entrenos).nivel, ES_CUMPLE(hoyIso()));
   if (estado.vista === 'hoy') pintarHoy();
+  else if (estado.vista === 'rutina') pintarRutina();
   else if (estado.vista === 'mundo') pintarMundo(objetivoSemanal());
   else if (estado.vista === 'carlitos' && CARLITOS_VISIBLE) pintarCarlitos();
   else if (estado.vista === 'constancia') pintarConstancia();
@@ -1423,7 +1443,8 @@ document.addEventListener('click', (ev) => {
   if (!t) return;
   if (t.hasAttribute('data-cx-abrir') && CARLITOS_VISIBLE) { guardarBorrador(); estado.vista = 'carlitos'; $('#pantalla').scrollTo(0, 0); return pintar(); }
   if (t.dataset.cx) return undefined;
-  if (t.dataset.ver) { guardarBorrador(); estado.vista = t.dataset.ver; $('#pantalla').scrollTo(0, 0); return pintar(); }
+  if (t.dataset.rut) return tocarRutina(t);
+  if (t.dataset.ver) { if ($('#deshacer')) $('#deshacer').hidden = true; guardarBorrador(); estado.vista = t.dataset.ver; $('#pantalla').scrollTo(0, 0); return pintar(); }
   if (t.dataset.dia) { guardarBorrador(); estado.dia = +t.dataset.dia; estado.ejercicio = null; return pintar(); }
   if (t.dataset.ej) { guardarBorrador(); estado.ejercicio = t.dataset.ej; $('#pantalla').scrollTo({ top: 0, behavior: 'smooth' }); return pintar(); }
   if (t.dataset.musculo) {
@@ -1510,11 +1531,21 @@ document.addEventListener('click', (ev) => {
 document.addEventListener('input', (ev) => {
   if (['cinc', 'cvel', 'cmin'].includes(ev.target.id)) return actualizarKmCaminadora();
   if (ev.target.id === 'otro' && estado.elegir) { estado.elegir.texto = ev.target.value; return pintarElegibles(); }
+  if (ev.target.id === 'fi-nombre') return ponerFicha();
   if (ev.target.id === 'plan-peso') return moverPlanPeso(ev.target.value);
   if (ev.target.id !== 'tiempo-bosque') return undefined;
   pararBosque();
   verBosqueEn(+ev.target.value);
   return undefined;
+});
+
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'fi-como' && estado.ficha) estado.ficha.fijo = true;
+  if (ev.target.id === 'fi-grupo') ponerFicha();
+  if (ev.target.id === 'ru-nombre') {
+    const n = ev.target.value.replace(/\s+/g, ' ').trim(), d = estado.dia;
+    if (n) cambiarRutina((p) => { diaEn(p, d).n = n; }); else pintar();
+  }
 });
 
 // Si ella pliega o despliega sus días de comida, se respeta al repintar.
@@ -1539,7 +1570,7 @@ setInterval(() => { if (estado.descanso) pintarDescanso(); }, 500);
 setInterval(subirCola, 30000);
 
 // Un resumen nunca debe romper la app.
-function intentarResumen() { try { mostrarResumen(); } catch (e) { console.error('resumen', e); } }
+function intentarResumen() { try { mostrarResumen(); mostrarAviso(); } catch (e) { console.error('resumen', e); } }
 function ponerAlDiaResumen() { try { refrescarResumen(); } catch (e) { console.error('resumen', e); } }
 
 // Al volver a la app: si ya es otro día, empieza de cero como si la acabara de abrir.
@@ -1574,6 +1605,7 @@ async function refrescar() {
 
 async function arrancar() {
   $('#menu').hidden = false;
+  aplicarReglas();
   estado.abiertaEl = hoyIso();
   pintar();
   intentarResumen();

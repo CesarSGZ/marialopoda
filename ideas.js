@@ -124,7 +124,7 @@ const sinTildes = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, 
 const musculoDeCatalogo = (ej) => GRUPOS.find((g) => CATALOGO[g].includes(ej)) || '';
 
 function buscarEjercicios(musculo, texto) {
-  const fuera = new Set(ejerciciosDia(estado.dia).map((x) => x.ejercicio)), m = new Map();
+  const fuera = new Set((estado.elegir && estado.elegir.enRutina ? estado.rutina.filter((x) => x.dia === estado.dia) : ejerciciosDia(estado.dia)).map((x) => x.ejercicio)), m = new Map();
   for (const f of estado.filas) {
     if (!GRUPOS.includes(f[F.MUSC]) || fuera.has(f[F.EJ])) continue;
     const e = m.get(f[F.EJ]) || { ej: f[F.EJ], musc: f[F.MUSC], n: 0, fecha: '', kg: 0 };
@@ -139,13 +139,14 @@ function buscarEjercicios(musculo, texto) {
     .sort((a, b) => (b.fecha > a.fecha ? 1 : b.fecha < a.fecha ? -1 : b.n - a.n));
 }
 
-function abrirElegir(modo) {
-  const r = ejercicioActual();
-  estado.elegir = { modo, musculo: r && GRUPOS.includes(r.musculo) ? r.musculo : GRUPOS[0], texto: '' };
+// Desde Hoy se elige si es solo para hoy o también en la rutina; desde la rutina (con «desde») es siempre para siempre.
+function abrirElegir(modo, desde) {
+  const r = desde ? estado.rutina.find((x) => x.dia === estado.dia && (x.ejercicio === desde.ej || !desde.ej)) : ejercicioActual();
+  estado.elegir = { modo, enRutina: !!desde, siempre: !!desde, ej: desde ? desde.ej : null, musculo: r && GRUPOS.includes(r.musculo) ? r.musculo : GRUPOS[0], texto: '' };
   const cambio = modo === 'cambiar';
   $('#capa').innerHTML = `<div class="tarjeta sobria elegir" role="dialog" aria-label="${cambio ? 'Cambiar ejercicio' : 'Añadir ejercicio'}">
     <h2 class="gorda">${cambio ? 'Cambiar por' : '¿Qué añadimos?'}</h2>
-    <p>Solo para hoy.</p>
+    ${desde || (r && (r.circuito || r.final)) ? '' : `<div class="cuando" role="group" aria-label="Cuándo"><button type="button" data-rut="cuando" data-v="0" aria-pressed="true">Solo hoy</button><button type="button" data-rut="cuando" data-v="1" aria-pressed="false">Siempre</button></div>`}
     <input class="nota" id="otro" type="search" placeholder="Buscar" aria-label="Buscar ejercicio" autocomplete="off">
     <div class="chips" role="group" aria-label="Elegir músculo">${GRUPOS.map((g) => `<button type="button" data-elegir-musculo="${esc(g)}">${esc(g)}</button>`).join('')}</div>
     <div class="opciones" id="elegibles"></div>
@@ -159,17 +160,27 @@ function pintarElegibles() {
   if (!e || !caja) return;
   document.querySelectorAll('[data-elegir-musculo]').forEach((b) => b.setAttribute('aria-pressed', String(!e.texto.trim() && b.dataset.elegirMusculo === e.musculo)));
   const r = ejercicioActual(), lista = buscarEjercicios(e.musculo, e.texto).slice(0, 14), libre = e.texto.trim();
-  const volver = e.modo === 'cambiar' && r && r.ejercicio !== r.original && !libre
+  const volver = e.modo === 'cambiar' && !e.enRutina && r && r.ejercicio !== r.original && !libre
     ? `<button type="button" class="volver" data-elegido="${esc(r.original)}">Volver a ${esc(r.original.toLowerCase())}</button>` : '';
   const exacto = lista.some((x) => sinTildes(x.ej) === sinTildes(libre));
   caja.innerHTML = volver + lista.map((x) => `<button type="button" data-elegido="${esc(x.ej)}">${esc(x.ej)}${x.fecha ? `<small>${x.kg ? `${num(x.kg)} kg, ` : ''}${fechaCorta(x.fecha)}</small>` : '<small>Nuevo para ti</small>'}</button>`).join('')
-    + (libre && !exacto ? `<button type="button" class="libre" data-elegido="${esc(libre)}">Usar «${esc(libre)}»</button>` : '');
+    + (libre && !exacto ? `<button type="button" class="libre" data-rut="crear">＋ Crear «${esc(libre)}»</button>` : libre ? '' : '<p class="pie">¿No está? Escribe su nombre arriba y lo creas.</p>');
 }
-function elegido(ej) {
+function elegido(ej, grupo) {
   const e = estado.elegir;
   if (!e) return undefined;
+  if (e.siempre) {
+    const r = e.enRutina ? null : ejercicioActual(), de = e.modo !== 'cambiar' ? null : e.enRutina ? e.ej : r.original;
+    if (ej === de) { if (r && r.ejercicio !== de) cambiarEjercicio(de); return cerrarCapa(); }
+    // Lo añadido solo para hoy no está en la rutina: al ponerlo para siempre se cambia de sitio.
+    if (r && r.anadido) planHoy().extras[estado.dia] = (planHoy().extras[estado.dia] || []).filter((x) => x.ejercicio !== r.original);
+    if (!ponerEnRutina(de, ej, grupo || e.musculo)) return undefined;
+    if (!e.enRutina) { if (de) delete planHoy().cambios[`${estado.dia}|${de}`]; guardarPlan(); estado.ejercicio = ej; $('#pantalla').scrollTo(0, 0); }
+    cerrarCapa();
+    return pintar();
+  }
   if (e.modo === 'cambiar') return cambiarEjercicio(ej);
-  anadirHoy(ej, e.musculo);
+  anadirHoy(ej, grupo || e.musculo);
   cerrarCapa();
   $('#pantalla').scrollTo(0, 0);
   return pintar();

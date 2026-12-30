@@ -24,7 +24,7 @@ function duracionesEntrenos(filas) {
     const r = ratos.sort((a, b) => b.length - a.length)[0];
     const min = Math.round((r[r.length - 1].t - r[0].t) / 6e4) + 2;
     if (r.length < 3 || min < 8 || min > 300) continue;
-    const dia = +r[0].f[F.DIA], rutina = (estado.rutina.find((x) => x.dia === dia) || {}).nombre || '';
+    const dia = +r[0].f[F.DIA], rutina = nombreDia(dia, fecha);
     const tipo = rutina === 'Descanso' || !rutina ? 'Mini entreno' : rutina;
     out.push({ fecha, dia, tipo, min, series: r.length, hora: new Date(r[0].t) });
   }
@@ -157,7 +157,7 @@ function datosResumen(hoy, ultimaApertura) {
 function retoDeHoy(d) {
   const dia = diaSugerido(), lista = dia === null ? [] : ejerciciosDia(dia).filter((r) => !r.circuito && !r.medida && !SIN_LASTRE[r.ejercicio]);
   const nombre = (diasRutina().find((x) => x.dia === dia) || {}).nombre || '';
-  const cab = dia === null ? '' : `Hoy toca día ${dia}${nombre && nombre !== 'Descanso' ? `, ${nombre.toLowerCase()}` : ', mini entreno'}`;
+  const cab = dia === null ? '' : `Hoy toca día ${posDia(dia)}${nombre && nombre !== 'Descanso' ? `, ${nombre.toLowerCase()}` : ', mini entreno'}`;
   if (!lista.length) return { cab, reto: '' };
   if (d.sin !== null && d.sin >= 10) {
     const r = lista[0], u = ultimaVez(r.ejercicio);
