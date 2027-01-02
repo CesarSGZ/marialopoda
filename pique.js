@@ -172,12 +172,19 @@ function pintarPiqueTabla() {
   const d = estado.pique && estado.pique.today === hoyIso() ? dueloSemana() : null;
   if (!d) return '';
   const C = estado.pique, yo = miResumen(), M = d.mio, T = d.suyo;
+  // Sin porcentaje puede ser por tres cosas: faltan semanas apuntadas, aún no se ha entrenado esta semana o no hay con qué comparar.
+  const aviso = d.yo !== null && d.el !== null ? ''
+    : M.pace == null || T.pace == null ? `El duelo empieza cuando los dos tengáis cuatro semanas enteras apuntadas en la app${T.since ? `: a partir del ${fechaCorta(desplazar([M.since, T.since].filter(Boolean).sort().pop(), 28)).slice(0, -3)}` : ''}.`
+    : !M.week && !T.week ? 'Esta semana aún no ha entrenado ninguno. El duelo arranca cuando los dos tengáis un entreno.'
+    : !T.week ? 'Cesarlópodo aún no ha entrenado esta semana. El duelo arranca cuando apunte su primer entreno.'
+    : !M.week ? 'Aún no has entrenado esta semana. El duelo arranca con tu primer entreno.'
+    : 'Las semanas anteriores no había entrenos a estas alturas, así que aún no hay con qué comparar.';
   const fila = (nombre, a, b, texto = peso) => `<tr><td>${nombre}</td><td class="${a > b ? 'gana' : ''}">${texto(a)}</td><td class="${b > a ? 'gana' : ''}">${texto(b)}</td></tr>`;
-  const caja = (quien, p, otro) => `<div class="${p !== null && (otro === null || p > otro) ? 'gana' : ''}"><small>${quien}</small><b>${p === null ? '—' : signo(p)}</b></div>`;
+  const caja = (quien, p, otro) => `<div class="${p !== null && otro !== null && p > otro ? 'gana' : ''}"><small>${quien}</small><b>${p === null ? '—' : signo(p)}</b></div>`;
   return `<h2 class="gorda seccion">Pique con Cesarlópodo</h2>
     <p class="pie">El duelo de la semana compara lo que mueve cada uno con su propia media de las cuatro semanas anteriores, a estas alturas de la semana. Así gana quien más se supera, entrene los días que entrene.</p>
     <div class="duelo-semana">${caja('Tú', d.yo, d.el)}${caja('Cesarlópodo', d.el, d.yo)}</div>
-    ${d.yo === null || d.el === null ? `<p class="pie">El duelo empieza cuando los dos tengáis cuatro semanas enteras apuntadas en la app${T.since ? `: a partir del ${fechaCorta(desplazar([M.since, T.since].filter(Boolean).sort().pop(), 28)).slice(0, -3)}` : ''}.</p>` : ''}
+    ${aviso ? `<p class="pie">${aviso}</p>` : ''}
     <table class="pique-tabla"><thead><tr><th></th><th>Tú</th><th>Cesarlópodo</th></tr></thead><tbody>
       ${fila('Esta semana', M.week, T.week)}
       ${fila('Semana pasada', M.lastWeek, T.lastWeek)}
